@@ -89,6 +89,51 @@ curl -sG http://localhost:8080/api/knowledge/search \
   | jq
 ```
 
+## Ask questions with retrieved context
+
+The RAG endpoint retrieves up to three relevant chunks and asks the chat model to answer using only that context. Results below the configured similarity threshold are excluded; when no relevant chunks are found, the endpoint returns a fallback answer with `grounded: false` and no citations.
+
+Ask a question supported by an ingested document:
+
+```bash
+jq -n \
+  --arg question "How can I check whether my Spring Boot application is healthy?" \
+  '{question: $question}' \
+  | curl -s -X POST http://localhost:8080/api/rag/ask \
+      -H "Content-Type: application/json" \
+      --data-binary @- \
+  | jq
+```
+
+The response includes the answer, whether relevant context was retrieved, and citations identifying the source document, chunk, and similarity score:
+
+```json
+{
+  "question": "How can I check whether my Spring Boot application is healthy?",
+  "answer": "By using the health endpoint provided by Spring Boot Actuator.",
+  "grounded": true,
+  "citations": [
+    {
+      "source": "actuator.md",
+      "chunkNumber": 1,
+      "similarityScore": 0.77
+    }
+  ]
+}
+```
+
+Try a question that is not covered by the indexed documents to see the no-context response:
+
+```bash
+jq -n \
+  --arg question "What is the capital of Japan?" \
+  '{question: $question}' \
+  | curl -s -X POST http://localhost:8080/api/rag/ask \
+      -H "Content-Type: application/json" \
+      --data-binary @- \
+  | jq
+```
+
 Check the collection's stored point count:
 
 ```bash
@@ -102,6 +147,7 @@ curl -s http://localhost:6333/collections/knowledge_chunks \
 |---|---|---|
 | `POST` | `/api/knowledge/documents` | Split, embed, and store a document. JSON body: `{"source":"notes.md","text":"Text to index."}` |
 | `GET` | `/api/knowledge/search?query=...` | Return the top three similar stored chunks. |
+| `POST` | `/api/rag/ask` | Answer a question from retrieved knowledge-base context and return citations. JSON body: `{"question":"..."}` |
 | `GET` | `/api/ask?question=...` | Ask the configured Ollama chat model a question. |
 | `POST` | `/api/chunks/preview` | Preview text chunks without storing them. JSON body: `{"text":"Text to split."}` |
 | `POST` | `/api/embeddings/compare` | Compare a query embedding with candidate strings. JSON body: `{"query":"...","candidates":["...","..."]}` |
